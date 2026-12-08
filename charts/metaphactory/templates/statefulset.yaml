@@ -1,6 +1,8 @@
 {{- /* JDBC drivers for the bundled jdbc-drivers app; nil-safe for --reuse-values upgrades */}}
 {{- $jdbc := .Values.container.jdbc | default dict }}
 {{- $jdbcEnabled := or $jdbc.existingClaim $jdbc.urls }}
+{{- /* metaphactory license secret; nil-safe for --reuse-values upgrades */}}
+{{- $license := .Values.license | default dict }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -94,6 +96,12 @@ spec:
         volumeMounts:
         - mountPath: /runtime-data
           name: {{ .Values.container.name }}-runtime-data
+        {{- if $license.secretName }}
+        - name: metaphactory-license
+          mountPath: /runtime-data/metaphactory.license
+          subPath: metaphactory.license
+          readOnly: true
+        {{- end }}
         - mountPath: /apps
           name: {{ .Values.container.name }}-apps
         - mountPath: /storage
@@ -228,6 +236,14 @@ spec:
           {{- end }}
           - key: "plugin.properties"
             path: "plugin.properties"
+      {{- if $license.secretName }}
+      - name: metaphactory-license
+        secret:
+          secretName: {{ $license.secretName }}
+          items:
+          - key: {{ $license.secretKey | default "metaphactory.license" }}
+            path: metaphactory.license
+      {{- end }}
       {{- if $jdbcEnabled }}
       - name: jdbc-drivers
         {{- if $jdbc.existingClaim }}

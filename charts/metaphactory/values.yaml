@@ -3,7 +3,7 @@ container:
   name: metaphactory
   port: 8080
   image: metaphacts/metaphactory
-  tag: 6.1.0
+  tag: 6.2.0
   imagePullSecretName: regcred
   credentialsSecretName: credentials
   persistentVolumeSize: 1Gi
@@ -53,6 +53,16 @@ container:
     # - name: databricks
     #   url: https://repo1.maven.org/maven2/com/databricks/databricks-jdbc/3.4.2/databricks-jdbc-3.4.2.jar
 
+# metaphactory license (6.2+).
+# Name of an externally-created Secret holding the license file under key
+# `secretKey`. The file is mounted as /runtime-data/metaphactory.license. If
+# Knowledge Extractor is enabled, the same file is mounted there as well.
+# Empty = no license mounted (metaphactory starts but logs a warning; licenses
+# will be enforced in a future release). See README for the kubectl command.
+license:
+  secretName: ""
+  secretKey: metaphactory.license
+
 # Configurations for the ServiceAccount for metaphactory.
 # The service account tokens can be used as OIDC federated web identity tokens
 # for authentication in cloud APIs (e.g. AWS S3 via EKS Pod Identity).
@@ -81,8 +91,8 @@ serviceAccount:
 config:
   localDefaultUsers: |
     [users]
-    admin=$shiro1$SHA-256$500000$JWFyxDbrkcdlGl6Xpj02dg==$UYbUG3bHmT8Z4dTeEHToK5WdyvwR9cRefiM/9zRjfr4=,admin,root
-    anonymous=$shiro1$SHA-256$500000$LRgzF+Iayekl6VfDVkåVWIA==$/s38LlLsNeaGzsD0Z3VTvfurv68HpReieOaNlrcKaPI=,end-user,tableau-anonymous
+    admin="$shiro2$argon2id$v=19$t=1,m=65536,p=4$YdofMxUq2QYlPokYczQMyA$2y1dVRfM6mf2E4BHD1uK/ds0sqgGkffIIjPu5jZMbkI",root,admin
+    anonymous="$shiro2$argon2id$v=19$t=1,m=65536,p=4$gVn+DauPed5fnV7N6VGUwg$vLtL0OVoL0l0OxOF28gRwRXWAV++j/AILNWQy0lkUOM",end-user
   ssoOidcParams: |
     [main]
     discoveryURI.value = https://login.microsoftonline.com/customer-tenant-id/v2.0/.well-known/openid-configuration
@@ -267,8 +277,10 @@ knowledgeExtractor:
     # Pod directly, so neither is required for the probe to work.
     health: 9180
 
-  # Name of an externally-created Secret holding the Knowledge Extractor
-  # license file under key `ocm.lic`. See README for the kubectl command.
+  # Name of an externally-created Secret holding a Knowledge Extractor-specific
+  # license file under key `ocm.lic`. Only used if the global `license.secretName`
+  # is not set; otherwise the global license is mounted into Knowledge Extractor.
+  # See README for the kubectl command.
   licenseSecretName: knowledge-extractor-license
 
   # document-storage and vocabulary-storage are shared with metaphactory (both

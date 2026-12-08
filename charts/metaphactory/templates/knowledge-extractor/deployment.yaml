@@ -178,7 +178,16 @@ spec:
           name: knowledge-extractor-scripts
       - name: license
         secret:
+          {{- $license := .Values.license | default dict }}
+          {{- if $license.secretName }}
+          # shared metaphactory license
+          secretName: {{ $license.secretName }}
+          items:
+          - key: {{ $license.secretKey | default "metaphactory.license" }}
+            path: ocm.lic
+          {{- else }}
           secretName: {{ .Values.knowledgeExtractor.licenseSecretName }}
+          {{- end }}
       imagePullSecrets:
       - name: {{ .Values.container.imagePullSecretName }}
 {{- end }}

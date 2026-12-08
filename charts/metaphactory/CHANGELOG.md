@@ -6,6 +6,21 @@ Note: when updating to a newer release of metaphactory, also regard the informat
 
 If not mentioned otherwise, the Helm chart definitions are backwards compatible to the previous released version.
 
+## 2026-12-07 (Release 6.2.0)
+
+The docker tags have been updated to the 6.2.0 release of metaphactory and to the corresponding Knowledge Extractor release (`6.2.0-2026-11-17-1.10.2`).
+
+Starting with 6.2, metaphactory includes a license mechanism.
+If you provide a license file, metaphactory verifies it on startup and does not start with an invalid or expired license.
+Without a license file, metaphactory still starts and logs a warning.
+A future release will require a valid license.
+See [License Configuration](../../README.md#license-configuration) for how to provide your license file.
+
+Additional changes
+
+- Add `license.secretName` / `license.secretKey` to mount a metaphactory license file (from a Secret) as `/runtime-data/metaphactory.license`. If Knowledge Extractor is enabled, the same license file is also mounted there (`ocm.lic`). `knowledgeExtractor.licenseSecretName` is only used as fallback when `license.secretName` is not set.
+
+
 ## 2026-09-30 (Release 6.1.0)
 
 The docker tags have been updated to the 6.1.0 release of metaphactory.

@@ -105,6 +105,33 @@ Two options, same convention used elsewhere in this chart:
 Changing the driver list rolls the pod automatically on the next `helm upgrade` (drivers are loaded once at startup). Verify after rollout with `kubectl logs metaphactory-0 -c metaphactory-jdbc-init` (fetch log, `urls` path only) and `kubectl exec metaphactory-0 -- ls -l /bundled/apps/jdbc-drivers/lib/`.
 
 
+##### License Configuration
+
+Starting with metaphactory 6.2, metaphactory reads its license from the file `/runtime-data/metaphactory.license`. To activate it:
+
+1. Create a secret from the license file you received (the file must be stored under key `metaphactory.license`):
+   ```sh
+   kubectl create secret generic metaphactory-license \
+     --from-file=metaphactory.license=./metaphactory.license --namespace metaphactory-dev
+   ```
+2. Set the secret name in `values.yaml`:
+   ```yaml
+   license:
+     secretName: metaphactory-license
+   ```
+3. Run `helm upgrade`/`helm install` as usual. The license is only read at startup and is mounted as a single file (`subPath`), so changes to the secret are not picked up by a running pod - restart it after replacing the license: `kubectl rollout restart statefulset/metaphactory --namespace metaphactory-dev`.
+If Knowledge Extractor is enabled and uses the shared license, also run `kubectl rollout restart deployment/knowledge-extractor --namespace metaphactory-dev`.
+
+The secret key can be changed with `license.secretKey` (default `metaphactory.license`). If [Knowledge Extractor](#optional-setup-enable-knowledge-extractor) is enabled, the same license file is also mounted into the Knowledge Extractor Pod, so no separate secret is required.
+
+To check the result, look at the license banner in the startup log (`kubectl logs metaphactory-0`) or open the _System Management_ page in the metaphactory administration. It shows the license status, the licensee and the expiry date.
+
+**Please note:**
+* Without a license, metaphactory still starts but logs a warning that it runs without license enforcement. Licenses will be enforced in a future release.
+* If a license is present but invalid (e.g., modified or not correctly signed) or expired, metaphactory does not start. Check the log for the reason.
+* The secret must exist before the Pod is started, otherwise the Pod stays in state `ContainerCreating`.
+
+
 #### Initial Deployment
 
 To create a new deployment from scratch chose from these two options:
@@ -118,7 +145,7 @@ To create a new deployment from scratch chose from these two options:
 5. Ensure that the correct secret names from the previous steps are set in `values.yaml` for parameters `imagePullSecretName:` and `credentialsSecretName:`
 6. Ensure that the intended storage class is set in `values.yaml` in the `storage` part for `className:`. Use the command `kubectl get storageclass` to list available storage classes in your cluster.
 7. The default configuration creates a service of type `LoadBalancer`. This can be changed to `type: ClusterIP` or `type: NodePort` in the `service` section of `values.yaml`.
-8. Adjust the SSO and database configuration in `values.yaml` to work with the target environment (see below)
+8. Adjust the SSO and database configuration in `values.yaml` to work with the target environment (see below). Optionally, configure your metaphactory license (see [License Configuration](#license-configuration)); the corresponding secret must exist before installing.
 9. Next start the metaphactory chart with `helm install -f values.yaml metaphactory ./charts/metaphactory/` and verify that the pod and service are running fine with `kubectl get pods` and `kubectl get service metaphactory` service should show an external IP, please note down this IP or hostname.
 Please note, that Helm will create the deployment within the default namespace. To use a different namespace, rather execute `helm install metaphactory ./charts/metaphactory/ --namespace metaphactory-dev` instead.
 10. Verify that the application is running by connecting to `http://<external IP>` with the external IP as retrieved during step 9.
@@ -144,7 +171,7 @@ A `ClusterIP` Service alone is reachable from any Pod in the cluster unless some
 
 #### Enabling Knowledge Extractor
 
-1. Create the required secret (`knowledge-extractor-license` by default, referenced by `knowledgeExtractor.licenseSecretName`) from your Knowledge Extractor license file, under key `ocm.lic`:
+1. If you configured the [metaphactory license](#license-configuration) (`license.secretName`), that same license file is used for Knowledge Extractor and you can skip this step. Otherwise, create the required secret (`knowledge-extractor-license` by default, referenced by `knowledgeExtractor.licenseSecretName`) from your Knowledge Extractor license file, under key `ocm.lic`:
    ```sh
    kubectl create secret generic knowledge-extractor-license \
      --from-file=ocm.lic=./your-knowledge-extractor.license --namespace metaphactory-dev
