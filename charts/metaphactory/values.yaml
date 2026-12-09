@@ -247,7 +247,7 @@ knowledgeExtractor:
   enabled: false
 
   image: metaphacts/knowledge-extractor
-  tag: "6.1.0-2026-09-28"
+  tag: "6.2.0-2026-11-17-1.10.2"
 
   resources: {}
 

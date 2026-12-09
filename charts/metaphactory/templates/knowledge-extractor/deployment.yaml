@@ -53,6 +53,10 @@ spec:
         # resolves relative document-annotation paths against this root.
         - name: ENV_DOC_BASE_DIR
           value: "/opt/ocm/ocmsvc/data/documents/"
+        # Callback URL of metaphactory for LLM relation extraction (via the
+        # metaphactory Service, hence the Service port).
+        - name: ENV_OC_LLMRELATION_KE_BASEURL
+          value: "http://{{ .Values.container.name }}:{{ .Values.service.port }}"
         {{- with .Values.knowledgeExtractor.resources }}
         resources: {{- toYaml . | nindent 10 }}
         {{- end }}

@@ -153,6 +153,10 @@ A `ClusterIP` Service alone is reachable from any Pod in the cluster unless some
 3. Set `knowledgeExtractor.enabled: true` in your values file and run `helm upgrade`/`helm install` as usual.
 4. Verify: `kubectl get pods --namespace metaphactory-dev` until both `knowledge-extractor` and `metaphactory` reach `Running`/`Ready`, then browse to `https://<your-metaphactory-host>/`, open the 'Apps' menu and select 'Knowledge Extractor' and confirm the UI loads.
 
+#### LLM relation extraction
+
+The module is prepared for Knowledge Extraction Jobs (LLM relation extraction). For the remaining configuration in your instance, such as the language model, see the [Knowledge Extraction help page](https://help.metaphacts.com/resource/Help:KnowledgeExtraction).
+
 #### Re-deploying Knowledge Extractor from scratch
 
 To wipe Knowledge Extractor's persistent state and start over (this destroys all uploaded documents, converted cartridges, and in-transit uploads):

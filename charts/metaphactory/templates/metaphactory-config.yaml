@@ -18,6 +18,9 @@ data:
   ocpConfig.prop: |
     ocpMgmtApiUrl=http://knowledge-extractor:{{ .Values.knowledgeExtractor.ports.ocpMgmtApi }}/ocm/mgmt/api/
     ocpProcApiUrl=http://knowledge-extractor:{{ .Values.knowledgeExtractor.ports.ocpProcApi }}/ocm/proc/api/
+
+    # LLM relation extraction: callbacks authenticate with local bearer tokens.
+    llmInvocationAuthenticationMechanism=bearer
   {{- end }}
   {{- if .Values.config.jettyCustomIni }}
   custom.ini: |
