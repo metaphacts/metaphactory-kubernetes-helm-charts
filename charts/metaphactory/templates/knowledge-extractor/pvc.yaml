@@ -54,4 +54,24 @@ spec:
   resources:
     requests:
       storage: {{ .Values.knowledgeExtractor.cartridgeStorage.size }}
+---
+# Installed cartridges of Knowledge Extractor (progs/cartridges), exclusive to
+# knowledge-extractor. Without it they live in the container's filesystem and
+# are lost whenever the Pod is recreated. See README.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: knowledge-extractor-cartridge-install-storage
+spec:
+  accessModes: [ "ReadWriteOnce" ]
+  {{- if .Values.knowledgeExtractor.cartridgeInstallStorage.storageClassName }}
+  {{- if (eq "-" .Values.knowledgeExtractor.cartridgeInstallStorage.storageClassName) }}
+  storageClassName: ""
+  {{- else }}
+  storageClassName: "{{ .Values.knowledgeExtractor.cartridgeInstallStorage.storageClassName }}"
+  {{- end }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.knowledgeExtractor.cartridgeInstallStorage.size }}
 {{- end }}

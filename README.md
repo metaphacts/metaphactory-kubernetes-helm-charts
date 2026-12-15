@@ -149,13 +149,48 @@ A `ClusterIP` Service alone is reachable from any Pod in the cluster unless some
    kubectl create secret generic knowledge-extractor-license \
      --from-file=ocm.lic=./your-knowledge-extractor.license --namespace metaphactory-dev
    ```
-2. Knowledge Extractor shares two volumes with metaphactory - `knowledgeExtractor.documentStorage` and `knowledgeExtractor.vocabularyStorage` - which are mounted by both Pods at the same time and therefore **require a ReadWriteMany-capable StorageClass** (e.g. NFS, EFS, Azure Files, CephFS). Set `storageClassName` on each accordingly. `knowledgeExtractor.cartridgeStorage` and `knowledgeExtractor.tempDocumentStorage` are exclusive to one Pod each and work with any ReadWriteOnce StorageClass (they fall back to the cluster default, or `storage.storageClass`, if left unset).
+2. Knowledge Extractor shares two volumes with metaphactory - `knowledgeExtractor.documentStorage` and `knowledgeExtractor.vocabularyStorage` - which are mounted by both Pods at the same time and therefore **require a ReadWriteMany-capable StorageClass** (e.g. NFS, EFS, Azure Files, CephFS). Set `storageClassName` on each accordingly. `knowledgeExtractor.cartridgeStorage`, `knowledgeExtractor.cartridgeInstallStorage` and `knowledgeExtractor.tempDocumentStorage` are exclusive to one Pod each and work with any ReadWriteOnce StorageClass (they fall back to the cluster default, or `storage.storageClass`, if left unset).
 3. Set `knowledgeExtractor.enabled: true` in your values file and run `helm upgrade`/`helm install` as usual.
 4. Verify: `kubectl get pods --namespace metaphactory-dev` until both `knowledge-extractor` and `metaphactory` reach `Running`/`Ready`, then browse to `https://<your-metaphactory-host>/`, open the 'Apps' menu and select 'Knowledge Extractor' and confirm the UI loads.
 
 #### LLM relation extraction
 
-The module is prepared for Knowledge Extraction Jobs (LLM relation extraction). For the remaining configuration in your instance, such as the language model, see the [Knowledge Extraction help page](https://help.metaphacts.com/resource/Help:KnowledgeExtraction).
+The module is prepared for Knowledge Extraction Jobs (LLM relation extraction). The callbacks of Knowledge Extractor to metaphactory authenticate with local bearer tokens (`llmInvocationAuthenticationMechanism=bearer`), which needs the `authcLocalToken` Shiro filter. The chart does not set it: add it, together with a session-based filter such as `authc`, to `shiroAuthenticationFilter` in `config.environmentProp` (e.g. `shiroAuthenticationFilter=authcLocalToken,authcBasic,authc`; keep your SSO filters if you use them). For the remaining configuration in your instance, such as the language model, see the [Knowledge Extraction help page](https://help.metaphacts.com/resource/Help:KnowledgeExtraction).
+
+#### Upgrading the Knowledge Extractor image
+
+Change `knowledgeExtractor.tag` (or `knowledgeExtractor.image`) and run `helm upgrade`. Knowledge Extractor images differ in their pre-installed cartridges (e.g. the `empty` and `biomedical` variants), and the installed cartridges live on their own volume (`knowledgeExtractor.cartridgeInstallStorage`, mounted at `progs/cartridges`), which would hide a new image's cartridges. Two helpers in the Knowledge Extractor Pod take care of the volume on every Pod start:
+
+1. The init container `knowledge-extractor-cartridges-migrate` runs before Knowledge Extractor starts:
+   - On an empty volume it seeds the volume from the image.
+   - If the volume already holds the image's setup version (`_generated/_version-<id>.json`), the base cartridges are the same and nothing changes. This is the case for every restart and for a new tag of the same variant.
+   - Otherwise it rebuilds the volume from the new image. It keeps the higher of the two concept ID counters (`lastOcidRange.txt`) and queues every dictionary cartridge installed at runtime for reinstall. Cartridges only the previous image shipped are dropped; the new image's are activated. Cartridges in `knowledge/` are not reinstalled: metaphactory installs them per extraction job.
+2. The container `knowledge-extractor-cartridges-reinstall` waits until Knowledge Extractor is healthy and installs the queued cartridges again from their ZIPs in `cartridge_storage`, in one batch. Annotation pauses during the following setup, which recompiles every installed cartridge.
+
+Follow the migration with:
+```sh
+kubectl logs --namespace metaphactory-dev deployment/knowledge-extractor -c knowledge-extractor-cartridges-migrate
+kubectl logs --namespace metaphactory-dev deployment/knowledge-extractor -c knowledge-extractor-cartridges-reinstall
+```
+
+**Restart metaphactory after switching between image variants.** metaphactory reads Knowledge Extractor's pre-installed cartridges only at startup. After e.g. `empty` -> `biomedical` it does not list the new base cartridges until it has been restarted:
+```sh
+kubectl rollout restart statefulset/metaphactory --namespace metaphactory-dev
+```
+
+The Knowledge Extractor Deployment uses the `Recreate` strategy, because the migration needs exclusive access to the volume.
+
+Existing installations get the volume on the next `helm upgrade`, seeded from the image. Cartridges installed at runtime before that are not carried over: they still exist only in the old container. Install them again after upgrading.
+
+##### When the migration stops
+
+- **`no ZIP in cartridge_storage ... for runtime-installed cartridge(s)`** (in the log of the init container; the Pod stays in `Init:Error`/`Init:CrashLoopBackOff`): a cartridge installed at runtime cannot be installed again, so the migration changes nothing and Knowledge Extractor does not start. Put the ZIP back into `cartridge_storage` under `converted/`, or switch back to the previous image, and run `helm upgrade` again (or delete the Pod to re-run the init container).
+- **An interrupted migration** (e.g. the node stopped) resumes on the next Pod start: the decisions are kept in `.migrate-state` in the volume until the migration is done.
+- **A failed reinstall** keeps its queue (`.reinstall-pending` in the volume) and is retried on the next Pod start. Until then, annotation jobs that use those cartridges fail with `OCID ancestor manager currently not available`.
+
+Never edit `lastOcidRange.txt` by hand, and never lower it: a lower counter assigns concept IDs again that existing annotations already use.
+
+The two scripts live in `charts/metaphactory/files/knowledge-extractor/` and are kept identical to `metaphactory-knowledge-extractor/scripts` in the docker-compose repository.
 
 #### Re-deploying Knowledge Extractor from scratch
 
@@ -165,6 +200,7 @@ kubectl delete pvc --namespace metaphactory-dev \
   knowledge-extractor-document-storage \
   knowledge-extractor-vocabulary-storage \
   knowledge-extractor-cartridge-storage \
+  knowledge-extractor-cartridge-install-storage \
   metaphactory-temp-document-storage-metaphactory-0
 ```
 

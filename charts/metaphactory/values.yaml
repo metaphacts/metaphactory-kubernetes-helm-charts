@@ -286,6 +286,12 @@ knowledgeExtractor:
   cartridgeStorage:
     size: 5Gi
     storageClassName: ""
+  # Installed cartridges (progs/cartridges): compiled dictionaries, the
+  # concept ID counter and every cartridge installed at runtime. Exclusive to
+  # knowledge-extractor, ReadWriteOnce.
+  cartridgeInstallStorage:
+    size: 5Gi
+    storageClassName: ""
   # metaphactory-exclusive scratch volume for Knowledge Extractor uploads in
   # transit - plain ReadWriteOnce, provisioned as one of metaphactory's own
   # volumeClaimTemplates.

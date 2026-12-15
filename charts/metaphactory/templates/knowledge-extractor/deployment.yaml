@@ -7,6 +7,11 @@ metadata:
     app: knowledge-extractor
 spec:
   replicas: 1
+  # The Pod migrates the installed-cartridges volume on start (see the
+  # knowledge-extractor-cartridges-migrate init container), which needs
+  # exclusive access: the old Pod must be gone before the new one starts.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: knowledge-extractor
@@ -41,6 +46,32 @@ spec:
           mountPath: /storage/vocabularies
         - name: cartridge-storage
           mountPath: /storage/cartridges
+      # Keeps the installed-cartridges volume in step with the Knowledge
+      # Extractor image (re-runs on every Pod start, see
+      # files/knowledge-extractor/cartridges-migrate.sh): seeds an empty
+      # volume, does nothing while the volume holds the image's setup
+      # version, and otherwise reseeds it from the image, keeps the higher
+      # concept ID counter and queues the dictionary cartridges installed at
+      # runtime for the cartridges-reinstall container. Runs the Knowledge
+      # Extractor image so the image's own progs/cartridges is visible next to
+      # the volume, mounted at /target. Root is needed to write the volume
+      # root; the script hands what it writes to the image's runtime UID.
+      # Fails (and the Pod does not start) if it cannot keep what is installed.
+      - name: knowledge-extractor-cartridges-migrate
+        image: "{{ .Values.knowledgeExtractor.image }}:{{ .Values.knowledgeExtractor.tag }}"
+        securityContext:
+          runAsUser: 0
+          runAsGroup: 0
+        command: ["sh", "/scripts/cartridges-migrate.sh"]
+        volumeMounts:
+        - name: cartridge-install-storage
+          mountPath: /target
+        - name: cartridge-storage
+          mountPath: /store
+          readOnly: true
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
       containers:
       - name: knowledge-extractor
         image: "{{ .Values.knowledgeExtractor.image }}:{{ .Values.knowledgeExtractor.tag }}"
@@ -64,6 +95,12 @@ spec:
         - name: document-storage
           mountPath: /opt/ocm/ocmsvc/data/documents
           readOnly: true
+        # Installed cartridges (_generated/ with compiled dictionaries and
+        # lastOcidRange.txt, plus everything installed at runtime). The volume
+        # masks the image's own progs/cartridges, which the
+        # knowledge-extractor-cartridges-migrate init container seeds into it.
+        - name: cartridge-install-storage
+          mountPath: /opt/ocm/ocmsvc/progs/cartridges
         # OC|miner's own persistent store for converted cartridges.
         # metaphactory never mounts or writes to this volume.
         - name: cartridge-storage
@@ -93,6 +130,36 @@ spec:
           initialDelaySeconds: 60
           periodSeconds: 30
           failureThreshold: 3
+      # Installs the cartridges the migration queued, once Knowledge Extractor
+      # is healthy (see files/knowledge-extractor/cartridges-reinstall.sh).
+      # metaphactory keeps its own record of installed cartridges and does not
+      # reinstall them, so without this its annotation jobs fail after a
+      # migration. Does nothing without a queue. A failed reinstall keeps its
+      # queue and is retried on the next Pod start; the container then idles,
+      # as a Deployment does not allow a container to exit. Reuses the
+      # metaphactory image for curl, like knowledge-extractor-init.
+      - name: knowledge-extractor-cartridges-reinstall
+        image: "{{ .Values.container.image }}:{{ .Values.container.tag }}"
+        securityContext:
+          runAsUser: 0
+          runAsGroup: 0
+        env:
+        - name: KNOWLEDGE_EXTRACTOR_MGMT_API
+          value: "http://localhost:{{ .Values.knowledgeExtractor.ports.ocpMgmtApi }}/ocm/mgmt/api"
+        command: ["sh", "-c"]
+        args:
+          - |
+            until curl -fs -o /dev/null http://localhost:{{ .Values.knowledgeExtractor.ports.health }}/ocmsvc/health/status/code; do
+              sleep 5
+            done
+            sh /scripts/cartridges-reinstall.sh || echo "[cartridges-reinstall] failed; the queue is kept and retried on the next Pod start"
+            while true; do sleep 3600; done
+        volumeMounts:
+        - name: cartridge-install-storage
+          mountPath: /target
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
       volumes:
       - name: document-storage
         persistentVolumeClaim:
@@ -103,6 +170,12 @@ spec:
       - name: cartridge-storage
         persistentVolumeClaim:
           claimName: knowledge-extractor-cartridge-storage
+      - name: cartridge-install-storage
+        persistentVolumeClaim:
+          claimName: knowledge-extractor-cartridge-install-storage
+      - name: scripts
+        configMap:
+          name: knowledge-extractor-scripts
       - name: license
         secret:
           secretName: {{ .Values.knowledgeExtractor.licenseSecretName }}

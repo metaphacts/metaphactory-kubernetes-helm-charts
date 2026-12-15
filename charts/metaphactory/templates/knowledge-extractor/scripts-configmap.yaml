@@ -1,0 +1,14 @@
+{{- if .Values.knowledgeExtractor.enabled }}
+# Helper scripts for the Knowledge Extractor Pod (see deployment.yaml). They
+# are kept identical to metaphactory-knowledge-extractor/scripts in the
+# docker-compose repository.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: knowledge-extractor-scripts
+data:
+  cartridges-migrate.sh: |-
+{{ .Files.Get "files/knowledge-extractor/cartridges-migrate.sh" | indent 4 }}
+  cartridges-reinstall.sh: |-
+{{ .Files.Get "files/knowledge-extractor/cartridges-reinstall.sh" | indent 4 }}
+{{- end }}
