@@ -2,6 +2,14 @@ apiVersion: v1
 entries:
   metaphactory:
   - apiVersion: v2
+    created: "2026-12-15T15:23:03.634997967Z"
+    description: Helm Chart for metaphactory
+    digest: 929dad970e72e3c7bde5973ecf63fd9e86d5c490972d4fa40fab436d08e64c9c
+    name: metaphactory
+    urls:
+    - https://github.com/metaphacts/metaphactory-kubernetes-helm-charts/releases/download/metaphactory-1.14.0/metaphactory-1.14.0.tgz
+    version: 1.14.0
+  - apiVersion: v2
     created: "2026-10-07T08:55:54.982501666Z"
     description: Helm Chart for metaphactory
     digest: 6536bb018a0b18edefa4087c9dc9f9520bc7affd742f192231526bdf15873714
@@ -169,4 +177,4 @@ entries:
     urls:
     - https://github.com/metaphacts/metaphactory-kubernetes-helm-charts/releases/download/metaphactory-1.1.7/metaphactory-1.1.7.tgz
     version: 1.1.7
-generated: "2026-10-07T08:55:54.982638698Z"
+generated: "2026-12-15T15:23:03.636026014Z"
